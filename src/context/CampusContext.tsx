@@ -21,7 +21,8 @@ import {
   type LifecycleStage,
 } from '../lib/groupOrderLogic';
 import type { GroupSavingsResult } from '../lib/savingsEngine';
-import type { Role } from '../types/campus';
+import type { ApiRestaurant, Role } from '../types/campus';
+import { apiFetch } from '../lib/api';
 
 export type {
   CampusGroupOrder,
@@ -206,6 +207,57 @@ interface CampusContextValue {
   markAllNotificationsRead: () => void;
 }
 
+function mapApiRestaurant(api: ApiRestaurant): SeedRestaurant {
+  const demo = DEMO_RESTAURANTS.find(
+    (r) => r.name.toLowerCase() === api.restaurant_name.toLowerCase()
+  );
+
+  const items: SeedMenuItem[] = (api.menu_items ?? []).map((item) => {
+    const oldItem = demo?.items.find(
+      (i) => i.name.toLowerCase() === item.item_name.toLowerCase()
+    );
+
+    return {
+      id: item.id,
+      restaurantId: api.id,
+      name: item.item_name,
+      description: item.description ?? '',
+      price: Number(item.price),
+      category: oldItem?.category ?? 'Popular Items',
+      image: item.image_url || oldItem?.image || demo?.image || '',
+      isVeg: item.is_vegetarian,
+      isAvailable: item.is_available,
+      prepTime: item.preparation_time,
+      popular: oldItem?.popular ?? false,
+    };
+  });
+
+  const averagePrice = items.length
+    ? Math.round(items.reduce((sum, item) => sum + item.price, 0) / items.length)
+    : 0;
+
+  return {
+    id: api.id,
+    name: api.restaurant_name,
+    cuisine: api.category,
+    description: api.description ?? '',
+    rating: Number(api.rating ?? 4.5),
+    deliveryTimeMins: api.delivery_time_mins ?? 25,
+    costForOne: averagePrice,
+    address: api.address,
+    upiId: api.upi_id ?? '',
+    image: api.cover_url || api.logo_url || demo?.image || '',
+    isOpen: api.is_open,
+    isSimulatedDemo: true,
+    offerBanner: demo?.offerBanner ?? 'Campus Crave special offers',
+    items,
+    offers: (demo?.offers ?? []).map((offer) => ({
+      ...offer,
+      restaurantId: api.id,
+    })),
+  };
+}
+
 const CampusContext = createContext<CampusContextValue | null>(null);
 
 export function CampusProvider({ children }: { children: React.ReactNode }) {
@@ -231,18 +283,85 @@ export function CampusProvider({ children }: { children: React.ReactNode }) {
       return DEMO_RESTAURANTS;
     }
   });
+  const [restaurantsLoaded, setRestaurantsLoaded] = useState(false);
+
   const [groups, setGroups] = useState<CampusGroupOrder[]>(() => {
     try {
       const saved = localStorage.getItem('cc2_groups');
       if (saved) {
         const parsed = JSON.parse(saved) as CampusGroupOrder[];
-        return parsed.map((g) => ({ ...g, expiresAt: g.expiresAt || DEFAULT_EXPIRES() }));
+        return parsed.map((g) => ({
+          ...g,
+          expiresAt: g.expiresAt || DEFAULT_EXPIRES(),
+        }));
       }
       return INITIAL_GROUPS;
     } catch {
       return INITIAL_GROUPS;
     }
   });
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadRestaurants() {
+      try {
+        const response = await apiFetch<{ restaurants: ApiRestaurant[] }>(
+          '/api/restaurants'
+        );
+
+        if (cancelled) return;
+
+        const loadedRestaurants = response.restaurants.map(mapApiRestaurant);
+
+        if (loadedRestaurants.length > 0) {
+          setRestaurants(loadedRestaurants);
+
+          setGroups((previousGroups) =>
+            previousGroups.map((group) => {
+              const restaurant = loadedRestaurants.find(
+                (r) =>
+                  r.name.toLowerCase() === group.restaurantName.toLowerCase()
+              );
+
+              if (!restaurant) return group;
+
+              return {
+                ...group,
+                restaurantId: restaurant.id,
+                items: group.items.map((cartItem) => {
+                  const matchedItem = restaurant.items.find(
+                    (item) =>
+                      item.name.toLowerCase() ===
+                      cartItem.menuItem.name.toLowerCase()
+                  );
+
+                  return {
+                    ...cartItem,
+                    menuItem: matchedItem ?? {
+                      ...cartItem.menuItem,
+                      restaurantId: restaurant.id,
+                    },
+                  };
+                }),
+              };
+            })
+          );
+        }
+      } catch (error) {
+        console.error('Failed to load Supabase restaurants:', error);
+        toast.error('Using demo restaurants. Supabase data could not be loaded.');
+      } finally {
+        if (!cancelled) setRestaurantsLoaded(true);
+      }
+    }
+
+    loadRestaurants();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [activeGroupCode, setActiveGroupCode] = useState<string>('CRV482');
   const [orders, setOrders] = useState<ConsolidatedOrder[]>(() => {
     try {
@@ -296,8 +415,10 @@ export function CampusProvider({ children }: { children: React.ReactNode }) {
   }, [role]);
 
   useEffect(() => {
-    localStorage.setItem('cc2_restaurants', JSON.stringify(restaurants));
-  }, [restaurants]);
+    if (restaurantsLoaded) {
+      localStorage.setItem('cc2_restaurants', JSON.stringify(restaurants));
+    }
+  }, [restaurants, restaurantsLoaded]);
 
   useEffect(() => {
     localStorage.setItem('cc2_groups', JSON.stringify(groups));

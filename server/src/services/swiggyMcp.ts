@@ -59,18 +59,12 @@ export class SwiggyMcpService {
   getStatus(): McpStatusResponse {
     if (!this.mcpEndpoint) {
       return {
-        connected: false,
-        source: 'simulated_fallback',
-        message:
-          'Swiggy MCP server is not configured in this environment. Running in graceful simulated fallback mode.',
-        capabilities: [
-          'restaurant_discovery (simulated)',
-          'menu_discovery (simulated)',
-          'delivery_eta_estimation (simulated)',
-        ],
-      };
+          connected: false,
+          source: 'simulated_fallback',
+          message:'MCP endpoint configured, but connectivity and integration are not verified.',
+          capabilities: ['restaurant_discovery (unverified)', 'menu_discovery (unverified)', 'delivery_eta_estimation (unverified)',],
+      }
     }
-
     return {
       connected: true,
       source: 'live_mcp',
@@ -94,11 +88,20 @@ export class SwiggyMcpService {
 
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 3000);
-      const res = await fetch(`${this.mcpEndpoint}/discover?campus=${encodeURIComponent(campusCode)}`, {
-        signal: controller.signal,
-      });
-      clearTimeout(timeout);
+const timeout = setTimeout(() => controller.abort(), 3000);
+
+let res: Response;
+
+try {
+  res = await fetch(
+    `${this.mcpEndpoint}/discover?campus=${encodeURIComponent(campusCode)}`,
+    {
+      signal: controller.signal,
+    }
+  );
+} finally {
+  clearTimeout(timeout);
+}
 
       if (!res.ok) {
         throw new Error(`MCP endpoint returned ${res.status}`);
@@ -110,13 +113,18 @@ export class SwiggyMcpService {
         campusCode,
         items: data.items ?? [],
       };
-    } catch {
-      return {
-        source: 'simulated_fallback',
-        campusCode,
-        items: SIMULATED_SWIGGY_FALLBACK,
-      };
-    }
+    } catch (error) {
+  console.error(
+    'Swiggy MCP request failed. Using simulated fallback:',
+    error instanceof Error ? error.message : error
+  );
+
+  return {
+    source: 'simulated_fallback',
+    campusCode,
+    items: SIMULATED_SWIGGY_FALLBACK,
+  };
+}
   }
 }
 

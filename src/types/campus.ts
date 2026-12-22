@@ -71,6 +71,8 @@ export interface ApiRestaurant {
   is_open: boolean;
   menu_items?: ApiMenuItem[];
   offers?: ApiOffer[];
+  rating?: number;
+  delivery_time_mins?: number;
 }
 
 export interface ApiOrder {
