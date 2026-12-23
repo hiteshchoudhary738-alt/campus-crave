@@ -5,9 +5,6 @@
 
 Built around the idea of *ordering together, saving together*, the platform brings students, campus food partners, and administrators into one connected ecosystem.
 
-**Project:** Swiggy Campus Innovation Challenge 2026–27  
-**Institution:** Rajiv Gandhi Institute of Petroleum Technology (RGIPT)  
-**Project Type:** Functional Prototype
 
 ---
 
@@ -275,7 +272,6 @@ Potential improvements for a production-ready version include:
 **Campus Crave 2.0**  
 Developed as a prototype for the **Swiggy Campus Innovation Challenge 2026–27**.
 
-**Institution:** Rajiv Gandhi Institute of Petroleum Technology (RGIPT)
 
 ---
 
